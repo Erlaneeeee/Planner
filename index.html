@@ -47,13 +47,20 @@ input{width:100%;box-sizing:border-box;font:inherit;padding:9px;border-radius:8p
 .ev.done{opacity:.5}.ev.done b{text-decoration:line-through}
 .ev.late:not(.sel){outline:2px dashed #d93025;outline-offset:-2px}
 .ck{display:flex;gap:8px;align-items:center;margin:14px 0 0;color:var(--fg);font-size:15px}.ck input{width:auto}
+select{width:100%;box-sizing:border-box;font:inherit;padding:9px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg)}
+.ics{width:100%;margin-top:10px;font:inherit;padding:9px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg);cursor:pointer}
+.toast{position:fixed;left:12px;right:12px;bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:20;background:var(--fg);color:var(--bg);padding:12px 14px;border-radius:10px;font-size:14px}
 </style></head><body>
 <div class="wrap" id="w">
 <div class="top"><div class="nav"><button id="pv" aria-label="Назад">‹</button><h1 id="ttl"></h1><button id="nx" aria-label="Вперёд">›</button><button id="tdb">Сегодня</button></div><div id="ov"></div></div>
 <div class="in"><div class="g hd" id="hd"></div><div class="g" id="bd"><div class="tl" id="tl"></div></div></div></div>
 <dialog id="dlg"><label>Название</label><input id="ti" maxlength="60"><div class="sw" id="sw"></div>
 <label class="ck"><input type="checkbox" id="dn"> Сделано</label>
-<div class="bt"><button type="button" class="del" id="dl">Удалить</button><button type="button" class="ok" id="ok">Готово</button></div></dialog>
+<label class="ck"><input type="checkbox" id="rp"> Повторять каждую неделю</label>
+<label style="margin-top:12px">Напомнить</label>
+<select id="rm"><option value="">Не нужно</option><option value="0">В момент начала</option><option value="5">За 5 минут</option><option value="15">За 15 минут</option><option value="30">За 30 минут</option><option value="60">За час</option></select>
+<button type="button" class="ics" id="ics">Добавить в календарь телефона</button>
+<div class="bt"><button type="button" class="del" id="dl">Удалить</button><button type="button" class="del" id="da">Все</button><button type="button" class="ok" id="ok">Готово</button></div></dialog>
 <script>
 const C={W:['Подъём и тренировка','#0b8043'],T:['Тренировка','#0b8043'],S:['Собеседования','#0f8a4b'],M:['Съёмка основного канала','#188038'],P:['Beast Philanthropy','#2e9e5b'],R:['Ревью обложки','#d50000'],G:['Съёмка Beast Games','#c5221f'],Q:['Подготовка к съёмке','#b31412'],C:['Съёмка обложки','#039be5'],B:['Съёмка B-roll','#0288d1'],K:['Командный стендап','#1a73e8'],V:['Ревью сценария','#3f51b5'],E:['Редактирование','#3949ab'],F:['Звонок спонсору','#f6bf26'],X:['Встреча Feastables','#fbc02d'],N:['Финансовый чек-ин','#7986cb'],I:['Интервью','#8e99d6'],O:['Запись озвучки','#8e24aa'],Z:['Брейншторм','#7b1fa2'],H:['Питч видеоконцепции','#f4511e'],Y:['Синхронизация','#ef6c00'],L:['Обед','#e67c73'],D:['Поездка','#616161']};
 const raw=[
@@ -65,24 +72,30 @@ const raw=[
 "0600-0730W,0730-0800G,0800-0845I,0845-0945P,0945-1030X,1030-1130O,1130-1300L,1300-1500N,1500-1545N,1545-1615C,1615-1745Z,1745-1845G,1845-1915S,1915-1945F,1945-2030I,2030-2115O,2115-2145X,2145-2315Y,2315-2400G",
 "0600-0645W,0645-0745X,0745-0915X,0915-1030C,1030-1200N,1200-1230S,1230-1345D,1345-1415S,1415-1445X,1445-1515B,1515-1545H,1545-1700L,1700-1815N,1815-1945R,1945-2115Y,2115-2145P,2145-2345C,2345-2400S"];
 
+
 const COL=['#0b8043','#d50000','#039be5','#3f51b5','#f6bf26','#7986cb','#8e24aa','#f4511e','#e67c73','#616161'];
 const H=40,K='planner-offline-v2',DN=['ПН','ВТ','СР','ЧТ','ПТ','СБ','ВС'],P=n=>String(n).padStart(2,'0'),F=m=>P(Math.floor(m/60))+':'+P(m%60),M=s=>+s.slice(0,2)*60+ +s.slice(2,4);
 const iso=d=>d.getFullYear()+'-'+P(d.getMonth()+1)+'-'+P(d.getDate());
 const addD=(d,n)=>new Date(d.getFullYear(),d.getMonth(),d.getDate()+n);
+const pd=s=>{const[y,m,d]=s.split('-');return new Date(+y,m-1,+d)};
 const mon=d=>addD(d,-((d.getDay()+6)%7));
 const dark=c=>c=='#f6bf26'||c=='#fbc02d';
+const uid=()=>Math.random().toString(36).slice(2,9);
 const ld=k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}};
 let E=ld(K);
 if(!E){E=[];const old=ld('planner-offline-v1');
  if(old)old.forEach((day,i)=>day.forEach(o=>E.push({d:iso(new Date(2026,10,23+i)),s:o.s,e:o.e,t:o.t,c:o.c,x:0})));
  else raw.forEach((d,i)=>d.split(',').forEach(x=>E.push({d:iso(new Date(2026,10,23+i)),s:M(x.slice(0,4)),e:M(x.slice(5,9)),t:C[x[9]][0],c:C[x[9]][1],x:0})))}
+E.forEach(o=>{if(!o.id)o.id=uid()});
 const save=()=>{try{localStorage.setItem(K,JSON.stringify(E))}catch(e){}};
-const late=o=>{const[y,m,d]=o.d.split('-');return !o.x&&new Date(y,m-1,d,0,o.e).getTime()<Date.now()};
+const on=(o,ds)=>o.d==ds||(o.rep&&ds>o.d&&pd(ds).getDay()==pd(o.d).getDay()&&!(o.ex||[]).includes(ds));
+const isDone=(o,ds)=>o.rep?(o.xd||[]).includes(ds):!!o.x;
+const late=(o,ds)=>!o.rep&&!isDone(o,ds)&&pd(ds).getTime()+o.e*60000<Date.now();
 const hd=document.getElementById('hd'),bd=document.getElementById('bd'),tl=document.getElementById('tl'),ttl=document.getElementById('ttl'),ov=document.getElementById('ov'),cols=[];
-let wk=mon(new Date()),sel=null;
+let wk=mon(new Date()),sel=null,cds='';
 for(let i=0;i<7;i++){const c=document.createElement('div');c.className='col';
  c.onclick=e=>{if(e.target!==c)return;if(sel){sel=null;return draw()}
-  const s=Math.min(Math.floor(e.offsetY/H*2)*30,1380),o={d:iso(addD(wk,i)),s,e:s+60,t:'Новое',c:COL[2],x:0};E.push(o);sel=o;save();draw();openDlg()};
+  const s=Math.min(Math.floor(e.offsetY/H*2)*30,1380),ds=iso(addD(wk,i)),o={id:uid(),d:ds,s,e:s+60,t:'Новое',c:COL[2],x:0};E.push(o);sel=o;cds=ds;save();draw();openDlg()};
  bd.append(c);cols.push(c)}
 for(let h=1;h<24;h++)tl.insertAdjacentHTML('beforeend',`<span style="top:${h*H}px">${P(h)}:00</span>`);
 const go=w=>{wk=w;sel=null;draw()};
@@ -94,19 +107,20 @@ function draw(){
  const td=iso(new Date());
  ttl.textContent=addD(wk,3).toLocaleDateString('ru',{month:'long',year:'numeric'}).replace(' г.','').replace(/^./,m=>m.toUpperCase());
  hd.innerHTML='<div></div>';
- cols.forEach((c,d)=>{const ds=iso(addD(wk,d)),L=E.some(o=>o.d==ds&&late(o));
+ cols.forEach((c,d)=>{const ds=iso(addD(wk,d)),L=E.some(o=>on(o,ds)&&late(o,ds));
   hd.insertAdjacentHTML('beforeend',`<div class="${ds==td?'td':''}">${DN[d]}<br><b>${addD(wk,d).getDate()}</b><i class="dot" style="opacity:${L?1:0}"></i></div>`);
   c.innerHTML='';
-  E.filter(o=>o.d==ds).sort((a,b)=>a.s-b.s).forEach(o=>{
-   const el=document.createElement('div');el.className='ev'+(o===sel?' sel':'')+(o.x?' done':'')+(late(o)?' late':'');
+  E.filter(o=>on(o,ds)).sort((a,b)=>a.s-b.s).forEach(o=>{
+   const el=document.createElement('div');el.className='ev'+(o===sel&&ds==cds?' sel':'')+(isDone(o,ds)?' done':'')+(late(o,ds)?' late':'');
    el.style.background=o.c;el.style.color=dark(o.c)?'#3b2f00':'#fff';
-   el.innerHTML='<i class="hl t"></i><b></b><span></span><i class="hl b"></i>';el.querySelector('b').textContent=o.t;pos(el,o);
-   el.onpointerdown=ev=>down(ev,o,el,d);c.append(el)})});
- const L=E.filter(late);
+   el.innerHTML='<i class="hl t"></i><b></b><span></span><i class="hl b"></i>';
+   el.querySelector('b').textContent=(o.rep?'↻ ':'')+(o.rm!=null?'🔔 ':'')+o.t;pos(el,o);
+   el.onpointerdown=ev=>down(ev,o,el,d,ds);c.append(el)})});
+ const L=E.filter(o=>late(o,o.d));
  ov.innerHTML=L.length?`<button id="lb">Не сделано: ${L.length}. Показать</button>`:'';
- if(L.length)document.getElementById('lb').onclick=()=>go(mon(new Date(L.map(o=>o.d).sort()[0]+'T00:00')))}
-function down(ev,o,el,d){
- const was=sel===o,mode=ev.target.classList.contains('t')?'t':ev.target.classList.contains('b')?'b':'m';
+ if(L.length)document.getElementById('lb').onclick=()=>go(mon(pd(L.map(o=>o.d).sort()[0])))}
+function down(ev,o,el,d,ds){
+ const was=sel===o&&cds==ds,mode=ev.target.classList.contains('t')?'t':ev.target.classList.contains('b')?'b':'m';
  const y0=ev.clientY,x0=ev.clientX,o0={s:o.s,e:o.e},dur=o.e-o.s;let cd=d,moved=false;
  const mv=e=>{if(!was)return;const dy=e.clientY-y0;if(!moved&&Math.abs(dy)<6&&Math.abs(e.clientX-x0)<6)return;moved=true;
   const dm=Math.round(dy/H*4)*15;
@@ -117,16 +131,39 @@ function down(ev,o,el,d){
   pos(el,o)};
  const stop=()=>{removeEventListener('pointermove',mv);removeEventListener('pointerup',end);removeEventListener('pointercancel',stop)};
  const end=()=>{stop();
-  if(moved){o.d=iso(addD(wk,cd));save();draw()}
-  else if(was)openDlg();else{sel=o;draw()}};
+  if(moved){if(cd!=d){o.d=iso(addD(pd(o.d),cd-d));cds=iso(addD(wk,cd))}save();draw()}
+  else if(was)openDlg();else{sel=o;cds=ds;draw()}};
  addEventListener('pointermove',mv);addEventListener('pointerup',end);addEventListener('pointercancel',stop);
  if(was)ev.preventDefault()}
-const dlg=document.getElementById('dlg'),ti=document.getElementById('ti'),sw=document.getElementById('sw'),dn=document.getElementById('dn');
-function openDlg(){ti.value=sel.t;dn.checked=!!sel.x;sw.innerHTML='';COL.forEach(c=>{const b=document.createElement('button');b.type='button';b.style.background=c;b.className=c==sel.c?'on':'';
+const $=id=>document.getElementById(id),dlg=$('dlg'),ti=$('ti'),sw=$('sw'),dn=$('dn'),rp=$('rp'),rm=$('rm');
+function openDlg(){ti.value=sel.t;dn.checked=isDone(sel,cds);rp.checked=!!sel.rep;rm.value=sel.rm==null?'':sel.rm;
+ $('da').style.display=sel.rep?'':'none';$('dl').textContent=sel.rep?'Это':'Удалить';
+ sw.innerHTML='';COL.forEach(c=>{const b=document.createElement('button');b.type='button';b.style.background=c;b.className=c==sel.c?'on':'';
  b.onclick=()=>{sel.c=c;[...sw.children].forEach(x=>x.classList.toggle('on',x==b))};sw.append(b)});dlg.showModal()}
-document.getElementById('ok').onclick=()=>{sel.t=ti.value.trim()||'Без названия';sel.x=dn.checked?1:0;save();dlg.close()};
-document.getElementById('dl').onclick=()=>{E=E.filter(x=>x!==sel);sel=null;save();dlg.close()};
+$('ok').onclick=()=>{sel.t=ti.value.trim()||'Без названия';sel.rep=rp.checked?1:0;
+ if(sel.rep){const x=sel.xd=sel.xd||[],i=x.indexOf(cds);if(dn.checked&&i<0)x.push(cds);if(!dn.checked&&i>=0)x.splice(i,1)}else sel.x=dn.checked?1:0;
+ sel.rm=rm.value===''?null:+rm.value;
+ if(sel.rm!=null&&window.Notification&&Notification.permission=='default')Notification.requestPermission();
+ save();dlg.close()};
+$('dl').onclick=()=>{if(sel.rep){if(cds==sel.d)sel.d=iso(addD(pd(sel.d),7));else(sel.ex=sel.ex||[]).push(cds)}else E=E.filter(x=>x!==sel);sel=null;save();dlg.close()};
+$('da').onclick=()=>{E=E.filter(x=>x!==sel);sel=null;save();dlg.close()};
 dlg.onclose=()=>draw();
-draw();document.getElementById('w').scrollTop=6*H;
+$('ics').onclick=()=>{const o=sel,z=m=>cds.replace(/-/g,'')+'T'+P(Math.floor(m/60))+P(m%60)+'00',t=(ti.value||o.t).replace(/[,;\\\n]/g,' ');
+ const L=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//planner//RU','BEGIN:VEVENT','UID:'+o.id+'@planner','DTSTAMP:'+z(0),'DTSTART:'+z(o.s),'DTEND:'+z(Math.min(o.e,1439)),'SUMMARY:'+t];
+ if(rp.checked)L.push('RRULE:FREQ=WEEKLY');
+ L.push('BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+t,'TRIGGER:-PT'+(+(rm.value||10))+'M','END:VALARM','END:VEVENT','END:VCALENDAR');
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([L.join('\r\n')],{type:'text/calendar'}));a.download='event.ics';document.body.append(a);a.click();a.remove()};
+function toast(t){const e=document.createElement('div');e.className='toast';e.textContent='🔔 '+t;document.body.append(e);setTimeout(()=>e.remove(),8000)}
+function notify(o){const b=F(o.s)+' – '+F(o.e);toast(o.t+', '+b);
+ if(window.Notification&&Notification.permission=='granted'){const opt={body:b,icon:'icon-192.png',tag:o.id,vibrate:[200,100,200]},s=navigator.serviceWorker;
+  (s&&s.getRegistration?s.getRegistration():Promise.resolve()).then(r=>r?r.showNotification(o.t,opt):new Notification(o.t,opt)).catch(()=>{})}}
+function tick(){if(!E.some(o=>o.rm!=null))return;const n=Date.now(),f=ld('planner-fired')||[];let ch=false;
+ [-1,0,1].forEach(k=>{const ds=iso(addD(new Date(),k));E.forEach(o=>{if(o.rm==null||!on(o,ds)||isDone(o,ds))return;
+  const t=pd(ds).getTime()+(o.s-o.rm)*60000,key=o.id+'|'+ds;
+  if(n>=t&&n<t+15*60000&&!f.includes(key)){f.push(key);ch=true;notify(o)}})});
+ if(ch)try{localStorage.setItem('planner-fired',JSON.stringify(f.slice(-200)))}catch(e){}}
+setInterval(tick,20000);tick();
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){tick();if(!sel)draw()}});
+draw();$('w').scrollTop=6*H;
 if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script></body></html>
